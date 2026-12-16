@@ -1,0 +1,15 @@
+node_modules/
+.cursor/
+.claude/
+dist/
+build/
+coverage/
+.env
+.env.local
+*.log
+.DS_Store
+.vscode/
+.idea/
+screenshots/.tmp/
+client/playwright-report/
+client/test-results/
