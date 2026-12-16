@@ -13,7 +13,7 @@ export default function Layout() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div>
+        <div className="brand-block">
           <p className="brand">Sweety</p>
           <p className="tagline">Blood glucose tracker</p>
         </div>
@@ -24,7 +24,7 @@ export default function Layout() {
           <NavLink to="/reports">Reports</NavLink>
         </nav>
         <div className="user-box">
-          <span>{user?.name}</span>
+          <span className="user-name">{user?.name}</span>
           <button type="button" className="secondary" onClick={handleLogout}>
             Log out
           </button>

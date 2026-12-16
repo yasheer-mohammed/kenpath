@@ -131,11 +131,11 @@ export default function ReportsPage() {
           </div>
         ) : (
           <div className="chart-wrap">
-            <ResponsiveContainer width="100%" height={280}>
-              <LineChart data={series}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="label" />
-                <YAxis domain={[40, 600]} />
+                <XAxis dataKey="label" interval="preserveStartEnd" minTickGap={24} tick={{ fontSize: 11 }} />
+                <YAxis domain={[40, 600]} width={36} tick={{ fontSize: 11 }} />
                 <Tooltip />
                 <Line type="monotone" dataKey="average" stroke="#0f766e" strokeWidth={2} />
               </LineChart>
@@ -151,24 +151,34 @@ export default function ReportsPage() {
             <p>No readings on this date.</p>
           </div>
         ) : (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Slot</th>
-                  <th>Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {daily.readings.map((reading) => (
-                  <tr key={reading.id}>
-                    <td>{reading.slotLabel}</td>
-                    <td>{reading.value} mg/dl</td>
+          <>
+            <div className="table-wrap desktop-only">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Slot</th>
+                    <th>Value</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {daily.readings.map((reading) => (
+                    <tr key={reading.id}>
+                      <td>{reading.slotLabel}</td>
+                      <td>{reading.value} mg/dl</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="report-reading-list">
+              {daily.readings.map((reading) => (
+                <li className="report-reading-card" key={reading.id}>
+                  <span>{reading.slotLabel}</span>
+                  <strong>{reading.value} mg/dl</strong>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
     </div>

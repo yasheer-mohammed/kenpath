@@ -112,35 +112,58 @@ export default function DashboardPage() {
         ) : null}
 
         {!loading && readings.length > 0 ? (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Slot</th>
-                  <th>Value</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {readings.map((reading) => (
-                  <tr key={reading.id}>
-                    <td>{reading.date}</td>
-                    <td>{reading.slotLabel || slotLabel(reading.slot)}</td>
-                    <td>{reading.value} mg/dl</td>
-                    <td className="row-actions">
-                      <button type="button" className="secondary" onClick={() => setEditing(reading)}>
-                        Edit
-                      </button>
-                      <button type="button" className="danger" onClick={() => handleDelete(reading.id)}>
-                        Delete
-                      </button>
-                    </td>
+          <>
+            <div className="table-wrap desktop-only">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Slot</th>
+                    <th>Value</th>
+                    <th></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {readings.map((reading) => (
+                    <tr key={reading.id}>
+                      <td>{reading.date}</td>
+                      <td>{reading.slotLabel || slotLabel(reading.slot)}</td>
+                      <td>{reading.value} mg/dl</td>
+                      <td className="row-actions">
+                        <button type="button" className="secondary" onClick={() => setEditing(reading)}>
+                          Edit
+                        </button>
+                        <button type="button" className="danger" onClick={() => handleDelete(reading.id)}>
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ul className="reading-list">
+              {readings.map((reading) => (
+                <li className="reading-card" key={reading.id}>
+                  <div className="reading-card-top">
+                    <div>
+                      <p className="muted">{reading.date}</p>
+                      <p className="reading-value">{reading.value} mg/dl</p>
+                    </div>
+                    <span>{reading.slotLabel || slotLabel(reading.slot)}</span>
+                  </div>
+                  <div className="row-actions">
+                    <button type="button" className="secondary" onClick={() => setEditing(reading)}>
+                      Edit
+                    </button>
+                    <button type="button" className="danger" onClick={() => handleDelete(reading.id)}>
+                      Delete
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : null}
 
         <div className="pager">
