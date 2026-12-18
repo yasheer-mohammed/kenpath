@@ -1,5 +1,6 @@
-const { pool } = require('../src/db');
+const { PrismaClient } = require('@prisma/client');
 
 module.exports = async function globalTeardown() {
-  await pool.end();
+  const prisma = new PrismaClient();
+  await prisma.$disconnect();
 };

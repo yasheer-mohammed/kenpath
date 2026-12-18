@@ -11,7 +11,12 @@ function requireAuth(req, res, next) {
 
   try {
     const payload = jwt.verify(token, config.jwtSecret);
-    req.user = { id: payload.id, email: payload.email, name: payload.name };
+    req.user = {
+      id: payload.id,
+      email: payload.email,
+      name: payload.name,
+      role: payload.role || 'PATIENT',
+    };
     return next();
   } catch (error) {
     return res.status(401).json({ error: 'Your session has expired. Please log in again.' });

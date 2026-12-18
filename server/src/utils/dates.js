@@ -25,6 +25,20 @@ function isValidDateString(value) {
   );
 }
 
+/** Convert YYYY-MM-DD to a Date at UTC midnight for Prisma @db.Date. */
+function toDateOnly(dateString) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+/** Format a Prisma Date / DateTime as YYYY-MM-DD without timezone shift. */
+function formatDateOnly(value) {
+  if (typeof value === 'string') {
+    return value.slice(0, 10);
+  }
+  return value.toISOString().slice(0, 10);
+}
+
 function monthToDateRange(dateString) {
   const [year, month] = dateString.split('-');
   return {
@@ -58,6 +72,8 @@ module.exports = {
   DATE_PATTERN,
   todayInAppTimezone,
   isValidDateString,
+  toDateOnly,
+  formatDateOnly,
   monthToDateRange,
   previousMonthRange,
   formatDisplayDate,

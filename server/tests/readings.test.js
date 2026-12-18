@@ -35,9 +35,11 @@ describe('readings validation', () => {
 
   test('rejects values outside 40 to 600 and non-integers', async () => {
     const tooLow = await createReading({ date: '2026-10-15', slot: 'after_lunch', value: 39 });
+    const tooHigh = await createReading({ date: '2026-10-15', slot: 'after_lunch', value: 601 });
     const decimal = await createReading({ date: '2026-10-15', slot: 'after_lunch', value: 110.5 });
 
     expect(tooLow.body.error).toBe('Value must be between 40 and 600 mg/dl.');
+    expect(tooHigh.body.error).toBe('Value must be between 40 and 600 mg/dl.');
     expect(decimal.body.error).toBe('Value must be between 40 and 600 mg/dl.');
   });
 
@@ -94,6 +96,12 @@ describe('readings CRUD and ownership', () => {
     expect(listed.body.data).toHaveLength(1);
     expect(listed.body.pagination.total).toBe(1);
 
+    const fetched = await request(app)
+      .get(`/api/readings/${created.body.data.id}`)
+      .set(authHeader(token));
+    expect(fetched.status).toBe(200);
+    expect(fetched.body.data.value).toBe(102);
+
     const updated = await request(app)
       .put(`/api/readings/${created.body.data.id}`)
       .set(authHeader(token))
@@ -110,7 +118,7 @@ describe('readings CRUD and ownership', () => {
     expect(afterDelete.body.data).toHaveLength(0);
   });
 
-  test('hides another user\'s readings', async () => {
+  test("hides another user's readings", async () => {
     const created = await createReading({
       date: '2026-10-15',
       slot: 'after_dinner',
@@ -132,6 +140,12 @@ describe('readings CRUD and ownership', () => {
       .delete(`/api/readings/${created.body.data.id}`)
       .set(authHeader(otherToken));
     expect(steal.status).toBe(404);
+
+    const otherReport = await request(app)
+      .get('/api/reports/daily?date=2026-10-15')
+      .set(authHeader(otherToken));
+    expect(otherReport.body.data.count).toBe(0);
+    expect(otherReport.body.data.empty).toBe(true);
   });
 });
 

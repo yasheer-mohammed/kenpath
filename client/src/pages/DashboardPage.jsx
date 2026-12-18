@@ -1,193 +1,148 @@
 import { useEffect, useState } from 'react';
-import ReadingForm from '../components/ReadingForm';
-import { api } from '../api';
-import { useAuth } from '../auth';
-import { slotLabel } from '../slots';
+import { Link } from 'react-router-dom';
+import StatCard from '../components/StatCard';
+import LoadingBlock from '../components/LoadingBlock';
+import EmptyState from '../components/EmptyState';
+import { useAuth } from '../context/AuthContext';
+import { api } from '../services/api';
+import { todayLocal } from '../utils/validation';
+import { slotLabel } from '../utils/slots';
+
+const TABS = [
+  { id: 'daily', label: 'Daily' },
+  { id: 'mtd', label: 'Month to date' },
+  { id: 'monthly', label: 'Monthly' },
+];
 
 export default function DashboardPage() {
-  const { token } = useAuth();
-  const [readings, setReadings] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
-  const [page, setPage] = useState(1);
-  const [filterDate, setFilterDate] = useState('');
-  const [editing, setEditing] = useState(null);
-  const [error, setError] = useState('');
+  const { user, token } = useAuth();
+  const [date, setDate] = useState(todayLocal());
+  const [tab, setTab] = useState('daily');
+  const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
-
-  async function loadReadings(nextPage = page, date = filterDate) {
-    setLoading(true);
-    setError('');
-    try {
-      const result = await api.listReadings(token, {
-        page: nextPage,
-        limit: 10,
-        date: date || undefined,
-      });
-      setReadings(result.data);
-      setPagination(result.pagination);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [error, setError] = useState('');
 
   useEffect(() => {
-    loadReadings(page, filterDate);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, filterDate, token]);
+    let cancelled = false;
 
-  async function handleCreate(payload) {
-    await api.createReading(token, payload);
-    setPage(1);
-    await loadReadings(1, filterDate);
-  }
-
-  async function handleUpdate(payload) {
-    await api.updateReading(token, editing.id, payload);
-    setEditing(null);
-    await loadReadings(page, filterDate);
-  }
-
-  async function handleDelete(id) {
-    const confirmed = window.confirm('Delete this reading?');
-    if (!confirmed) return;
-    try {
-      await api.deleteReading(token, id);
-      await loadReadings(page, filterDate);
-    } catch (err) {
-      setError(err.message);
+    async function load() {
+      setLoading(true);
+      setError('');
+      try {
+        let result;
+        if (tab === 'daily') {
+          result = await api.dailyReport(token, date);
+        } else if (tab === 'mtd') {
+          result = await api.monthToDateReport(token, date);
+        } else {
+          result = await api.monthlyReport(token, date);
+        }
+        if (!cancelled) {
+          setReport(result.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err.message);
+          setReport(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-  }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [token, date, tab]);
 
   return (
-    <div className="dashboard">
-      <section>
-        {editing ? (
-          <ReadingForm
-            key={`edit-${editing.id}`}
-            initialValue={{
-              date: editing.date,
-              slot: editing.slot,
-              value: String(editing.value),
-            }}
-            submitLabel="Update reading"
-            onSubmit={handleUpdate}
-            onCancel={() => setEditing(null)}
+    <div className="space-y-5">
+      <section className="card-panel">
+        <p className="text-sm text-slate-500">Welcome back</p>
+        <h1 className="font-display text-3xl font-semibold text-brand-900">{user?.name}</h1>
+        <p className="mt-1 text-slate-600">Track your glucose and review today&apos;s trends.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Link to="/readings" className="btn-primary">
+            Add reading
+          </Link>
+          <Link to="/reports" className="btn-secondary">
+            View reports
+          </Link>
+        </div>
+      </section>
+
+      <section className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="font-display text-xl font-semibold text-brand-900">Summary</h2>
+          <p className="text-sm text-slate-500">{report?.label || 'Select a date and report type'}</p>
+        </div>
+        <label className="field max-w-xs">
+          Date
+          <input
+            type="date"
+            value={date}
+            max={todayLocal()}
+            onChange={(event) => setDate(event.target.value)}
+          />
+        </label>
+      </section>
+
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className={tab === item.id ? 'btn-primary whitespace-nowrap' : 'btn-secondary whitespace-nowrap'}
+            onClick={() => setTab(item.id)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {error ? (
+        <p className="alert-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {loading ? <LoadingBlock label="Loading summary…" /> : null}
+
+      {!loading && report ? (
+        report.empty ? (
+          <EmptyState
+            title="No readings in this period."
+            description="Add a reading to see highest, lowest and average values."
           />
         ) : (
-          <ReadingForm key="new" submitLabel="Add reading" onSubmit={handleCreate} />
-        )}
-      </section>
-
-      <section className="card">
-        <div className="list-header">
-          <h2>Your readings</h2>
-          <label className="inline-filter">
-            Filter by date
-            <input
-              type="date"
-              value={filterDate}
-              onChange={(event) => {
-                setPage(1);
-                setFilterDate(event.target.value);
-              }}
-            />
-          </label>
-        </div>
-
-        {error ? (
-          <p className="alert" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        {loading ? <p className="muted">Loading readings…</p> : null}
-
-        {!loading && readings.length === 0 ? (
-          <div className="empty">
-            <p>No readings yet.</p>
-            <p className="muted">Add your first glucose value using the form.</p>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label="Highest" value={report.highest} suffix=" mg/dl" />
+            <StatCard label="Lowest" value={report.lowest} suffix=" mg/dl" />
+            <StatCard label="Average" value={report.average} suffix=" mg/dl" />
+            <StatCard label="Total" value={report.count} />
           </div>
-        ) : null}
+        )
+      ) : null}
 
-        {!loading && readings.length > 0 ? (
-          <>
-            <div className="table-wrap desktop-only">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Date</th>
-                    <th>Slot</th>
-                    <th>Value</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {readings.map((reading) => (
-                    <tr key={reading.id}>
-                      <td>{reading.date}</td>
-                      <td>{reading.slotLabel || slotLabel(reading.slot)}</td>
-                      <td>{reading.value} mg/dl</td>
-                      <td className="row-actions">
-                        <button type="button" className="secondary" onClick={() => setEditing(reading)}>
-                          Edit
-                        </button>
-                        <button type="button" className="danger" onClick={() => handleDelete(reading.id)}>
-                          Delete
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <ul className="reading-list">
-              {readings.map((reading) => (
-                <li className="reading-card" key={reading.id}>
-                  <div className="reading-card-top">
-                    <div>
-                      <p className="muted">{reading.date}</p>
-                      <p className="reading-value">{reading.value} mg/dl</p>
-                    </div>
-                    <span>{reading.slotLabel || slotLabel(reading.slot)}</span>
-                  </div>
-                  <div className="row-actions">
-                    <button type="button" className="secondary" onClick={() => setEditing(reading)}>
-                      Edit
-                    </button>
-                    <button type="button" className="danger" onClick={() => handleDelete(reading.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : null}
-
-        <div className="pager">
-          <button
-            type="button"
-            className="secondary"
-            disabled={page <= 1}
-            onClick={() => setPage((current) => current - 1)}
-          >
-            Previous
-          </button>
-          <span>
-            Page {pagination.page} of {pagination.totalPages} · {pagination.total} readings
-          </span>
-          <button
-            type="button"
-            className="secondary"
-            disabled={page >= pagination.totalPages}
-            onClick={() => setPage((current) => current + 1)}
-          >
-            Next
-          </button>
-        </div>
-      </section>
+      {!loading && tab === 'daily' && report && !report.empty ? (
+        <section className="card-panel">
+          <h3 className="mb-3 font-display text-lg font-semibold text-brand-900">Today&apos;s readings</h3>
+          <ul className="space-y-2">
+            {report.readings.map((reading) => (
+              <li
+                key={reading.id}
+                className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm"
+              >
+                <span>{reading.slotLabel || slotLabel(reading.slot)}</span>
+                <strong>{reading.value} mg/dl</strong>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

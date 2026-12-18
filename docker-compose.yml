@@ -24,7 +24,8 @@ services:
       DATABASE_URL: postgresql://sweety:sweety@db:5432/sweety
       JWT_SECRET: docker-dev-secret-change-me
       JWT_EXPIRES_IN: 7d
-      CLIENT_ORIGIN: http://localhost:5173
+      CLIENT_URL: http://localhost:5173
+      NODE_ENV: production
       APP_TIMEZONE: Asia/Kolkata
     ports:
       - "4000:4000"

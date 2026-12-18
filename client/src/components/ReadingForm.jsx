@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { SLOTS } from '../slots';
-import { todayLocal, validateReadingForm } from '../validation';
+import { SLOTS } from '../utils/slots';
+import { todayLocal, validateReadingForm } from '../utils/validation';
 
 const emptyForm = {
   date: todayLocal(),
@@ -51,20 +51,23 @@ export default function ReadingForm({ initialValue, submitLabel, onSubmit, onCan
   }
 
   return (
-    <form className="card form" onSubmit={handleSubmit} noValidate>
-      <h2>{initialValue ? 'Edit reading' : 'Add a reading'}</h2>
+    <form className="card-panel space-y-4" onSubmit={handleSubmit} noValidate>
+      <h2 className="font-display text-xl font-semibold text-brand-900">
+        {initialValue ? 'Edit reading' : 'Add a reading'}
+      </h2>
+
       {error ? (
-        <p className="alert" role="alert">
+        <p className="alert-error" role="alert">
           {error}
         </p>
       ) : null}
 
-      <label>
+      <label className="field">
         Date
         <input type="date" name="date" value={form.date} max={today} onChange={updateField} />
       </label>
 
-      <label>
+      <label className="field">
         Time slot
         <select name="slot" value={form.slot} onChange={updateField}>
           {SLOTS.map((slot) => (
@@ -75,7 +78,7 @@ export default function ReadingForm({ initialValue, submitLabel, onSubmit, onCan
         </select>
       </label>
 
-      <label>
+      <label className="field">
         Glucose value (mg/dl)
         <input
           type="number"
@@ -90,12 +93,12 @@ export default function ReadingForm({ initialValue, submitLabel, onSubmit, onCan
         />
       </label>
 
-      <div className="form-actions">
-        <button type="submit" disabled={saving}>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <button type="submit" className="btn-primary" disabled={saving}>
           {saving ? 'Saving…' : submitLabel || 'Save reading'}
         </button>
         {onCancel ? (
-          <button type="button" className="secondary" onClick={onCancel}>
+          <button type="button" className="btn-secondary" onClick={onCancel}>
             Cancel
           </button>
         ) : null}

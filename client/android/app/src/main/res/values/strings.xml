@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Sweety</string>
+    <string name="title_activity_main">Sweety</string>
+    <string name="package_name">com.sweety.glucosetracker</string>
+    <string name="custom_url_scheme">com.sweety.glucosetracker</string>
+</resources>

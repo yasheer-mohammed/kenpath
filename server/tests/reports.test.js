@@ -100,4 +100,17 @@ describe('GET /api/reports', () => {
     expect(monthly.body.data.lowest).toBe(90);
     expect(monthly.body.data.average).toBe(120);
   });
+
+  test("prevents access to another user's reports", async () => {
+    await add('2026-10-15', 'morning_fasting', 110);
+
+    const other = await registerUser({ email: 'report-other@example.com', name: 'Other' });
+    const response = await request(app)
+      .get('/api/reports/daily?date=2026-10-15')
+      .set(authHeader(other.response.body.token));
+
+    expect(response.status).toBe(200);
+    expect(response.body.data.empty).toBe(true);
+    expect(response.body.data.count).toBe(0);
+  });
 });

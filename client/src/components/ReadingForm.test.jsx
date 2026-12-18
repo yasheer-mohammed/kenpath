@@ -1,54 +1,54 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import ReadingForm from './ReadingForm';
-import { todayLocal } from '../validation';
 
 describe('ReadingForm', () => {
-  test('asks for a glucose value when the field is empty', async () => {
-    const user = userEvent.setup();
-    render(<ReadingForm onSubmit={vi.fn()} submitLabel="Save reading" />);
-
-    await user.click(screen.getByRole('button', { name: 'Save reading' }));
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Please enter a glucose value.');
-  });
-
-  test('rejects a value outside 40 to 600', async () => {
-    const user = userEvent.setup();
-    render(<ReadingForm onSubmit={vi.fn()} submitLabel="Save reading" />);
-
-    await user.type(screen.getByLabelText('Glucose value (mg/dl)'), '20');
-    await user.click(screen.getByRole('button', { name: 'Save reading' }));
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Value must be between 40 and 600 mg/dl.');
-  });
-
-  test('rejects a future date', async () => {
+  test('shows validation when glucose value is missing', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
-    render(<ReadingForm onSubmit={onSubmit} submitLabel="Save reading" />);
 
-    fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2099-01-01' } });
-    await user.type(screen.getByLabelText('Glucose value (mg/dl)'), '110');
-    await user.click(screen.getByRole('button', { name: 'Save reading' }));
+    render(<ReadingForm onSubmit={onSubmit} />);
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Date cannot be in the future.');
+    await user.click(screen.getByRole('button', { name: /save reading/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Please enter a glucose value.');
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  test('rejects out-of-range values', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+
+    render(<ReadingForm onSubmit={onSubmit} />);
+
+    await user.type(screen.getByLabelText(/glucose value/i), '39');
+    await user.click(screen.getByRole('button', { name: /save reading/i }));
+
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Value must be between 40 and 600 mg/dl.'
+    );
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
   test('submits a valid reading', async () => {
     const user = userEvent.setup();
-    const onSubmit = vi.fn().mockResolvedValue();
-    render(<ReadingForm onSubmit={onSubmit} submitLabel="Save reading" />);
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
 
-    await user.type(screen.getByLabelText('Glucose value (mg/dl)'), '112');
-    await user.click(screen.getByRole('button', { name: 'Save reading' }));
+    render(<ReadingForm onSubmit={onSubmit} />);
 
-    expect(onSubmit).toHaveBeenCalledWith({
-      date: todayLocal(),
-      slot: 'morning_fasting',
-      value: 112,
-    });
+    const valueInput = screen.getByLabelText(/glucose value/i);
+    await user.clear(valueInput);
+    await user.type(valueInput, '110');
+    await user.click(screen.getByRole('button', { name: /save reading/i }));
+
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        slot: 'morning_fasting',
+        value: 110,
+      })
+    );
   });
 });

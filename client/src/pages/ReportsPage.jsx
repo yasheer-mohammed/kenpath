@@ -8,44 +8,40 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { api } from '../api';
-import { useAuth } from '../auth';
-import { todayLocal } from '../validation';
+import StatCard from '../components/StatCard';
+import EmptyState from '../components/EmptyState';
+import LoadingBlock from '../components/LoadingBlock';
+import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
+import { todayLocal } from '../utils/validation';
 
-function Stat({ label, value, suffix }) {
-  return (
-    <div>
-      <p className="muted">{label}</p>
-      <p className="stat">{value == null ? '—' : `${value}${suffix || ''}`}</p>
-    </div>
-  );
-}
-
-function ReportCard({ title, report }) {
-  if (!report) {
+function ReportSection({ title, report, loading }) {
+  if (loading || !report) {
     return (
-      <article className="card">
-        <h2>{title}</h2>
-        <p className="muted">Loading…</p>
+      <article className="card-panel">
+        <h2 className="font-display text-lg font-semibold text-brand-900">{title}</h2>
+        <LoadingBlock label="Loading report…" />
       </article>
     );
   }
 
   return (
-    <article className="card">
-      <h2>{title}</h2>
-      <p className="muted">{report.label}</p>
+    <article className="card-panel space-y-3">
+      <div>
+        <h2 className="font-display text-lg font-semibold text-brand-900">{title}</h2>
+        <p className="text-sm text-slate-500">{report.label}</p>
+      </div>
       {report.empty ? (
-        <div className="empty">
-          <p>No readings in this period.</p>
-          <p className="muted">Add a reading to see highest, lowest and average values.</p>
-        </div>
+        <EmptyState
+          title="No readings in this period."
+          description="Add a reading to see highest, lowest and average values."
+        />
       ) : (
-        <div className="stats-grid">
-          <Stat label="Highest" value={report.highest} suffix=" mg/dl" />
-          <Stat label="Lowest" value={report.lowest} suffix=" mg/dl" />
-          <Stat label="Average" value={report.average} suffix=" mg/dl" />
-          <Stat label="Readings" value={report.count} />
+        <div className="grid grid-cols-2 gap-3">
+          <StatCard label="Highest" value={report.highest} suffix=" mg/dl" />
+          <StatCard label="Lowest" value={report.lowest} suffix=" mg/dl" />
+          <StatCard label="Average" value={report.average} suffix=" mg/dl" />
+          <StatCard label="Readings" value={report.count} />
         </div>
       )}
     </article>
@@ -59,12 +55,14 @@ export default function ReportsPage() {
   const [monthToDate, setMonthToDate] = useState(null);
   const [monthly, setMonthly] = useState(null);
   const [series, setSeries] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadReports() {
+      setLoading(true);
       setError('');
       try {
         const [dailyResult, monthToDateResult, monthlyResult, seriesResult] = await Promise.all([
@@ -83,6 +81,10 @@ export default function ReportsPage() {
         if (!cancelled) {
           setError(err.message);
         }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -93,13 +95,13 @@ export default function ReportsPage() {
   }, [date, token]);
 
   return (
-    <div className="reports">
-      <div className="list-header">
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1>Reports</h1>
-          <p className="muted">Daily, month-to-date and previous-month summaries.</p>
+          <h1 className="font-display text-3xl font-semibold text-brand-900">Reports</h1>
+          <p className="text-slate-600">Daily, month-to-date and previous-month summaries.</p>
         </div>
-        <label className="inline-filter">
+        <label className="field max-w-xs">
           Selected date
           <input
             type="date"
@@ -111,75 +113,62 @@ export default function ReportsPage() {
       </div>
 
       {error ? (
-        <p className="alert" role="alert">
+        <p className="alert-error" role="alert">
           {error}
         </p>
       ) : null}
 
-      <div className="report-grid">
-        <ReportCard title="Daily" report={daily} />
-        <ReportCard title="Month-to-date" report={monthToDate} />
-        <ReportCard title="Monthly" report={monthly} />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <ReportSection title="Daily" report={daily} loading={loading} />
+        <ReportSection title="Month-to-date" report={monthToDate} loading={loading} />
+        <ReportSection title="Monthly (previous month)" report={monthly} loading={loading} />
       </div>
 
-      <section className="card">
-        <h2>Readings this month</h2>
-        {series.length === 0 ? (
-          <div className="empty">
-            <p>No readings to chart yet.</p>
-            <p className="muted">Once you add readings, a line chart of daily averages will appear here.</p>
-          </div>
-        ) : (
-          <div className="chart-wrap">
+      <section className="card-panel">
+        <h2 className="mb-3 font-display text-lg font-semibold text-brand-900">
+          Daily averages this month
+        </h2>
+        {loading ? <LoadingBlock /> : null}
+        {!loading && series.length === 0 ? (
+          <EmptyState
+            title="No readings to chart yet."
+            description="Once you add readings, a line chart of daily averages will appear here."
+          />
+        ) : null}
+        {!loading && series.length > 0 ? (
+          <div className="h-64 w-full min-w-0 sm:h-80">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={series} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="label" interval="preserveStartEnd" minTickGap={24} tick={{ fontSize: 11 }} />
                 <YAxis domain={[40, 600]} width={36} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Line type="monotone" dataKey="average" stroke="#0f766e" strokeWidth={2} />
+                <Line type="monotone" dataKey="average" stroke="#0f766e" strokeWidth={2} dot={false} />
               </LineChart>
             </ResponsiveContainer>
           </div>
-        )}
+        ) : null}
       </section>
 
-      <section className="card">
-        <h2>Daily readings</h2>
-        {!daily || daily.empty ? (
-          <div className="empty">
-            <p>No readings on this date.</p>
-          </div>
-        ) : (
-          <>
-            <div className="table-wrap desktop-only">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Slot</th>
-                    <th>Value</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {daily.readings.map((reading) => (
-                    <tr key={reading.id}>
-                      <td>{reading.slotLabel}</td>
-                      <td>{reading.value} mg/dl</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <ul className="report-reading-list">
-              {daily.readings.map((reading) => (
-                <li className="report-reading-card" key={reading.id}>
-                  <span>{reading.slotLabel}</span>
-                  <strong>{reading.value} mg/dl</strong>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+      <section className="card-panel">
+        <h2 className="mb-3 font-display text-lg font-semibold text-brand-900">Daily readings</h2>
+        {loading ? <LoadingBlock /> : null}
+        {!loading && (!daily || daily.empty) ? (
+          <EmptyState title="No readings on this date." />
+        ) : null}
+        {!loading && daily && !daily.empty ? (
+          <ul className="space-y-2">
+            {daily.readings.map((reading) => (
+              <li
+                key={reading.id}
+                className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-sm"
+              >
+                <span>{reading.slotLabel}</span>
+                <strong>{reading.value} mg/dl</strong>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
     </div>
   );

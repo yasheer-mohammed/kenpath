@@ -1,107 +1,93 @@
-const { query } = require('../db');
+const { Prisma } = require('@prisma/client');
+const prisma = require('../config/prisma');
 const { AppError } = require('../utils/http');
-const { slotLabel } = require('../utils/slots');
+const { slotLabel, SLOT_ORDER } = require('../utils/slots');
+const { toDateOnly, formatDateOnly } = require('../utils/dates');
 
 function mapReading(row) {
   return {
     id: row.id,
-    date: row.reading_date,
-    slot: row.slot,
-    slotLabel: slotLabel(row.slot),
+    date: formatDateOnly(row.readingDate),
+    slot: row.timeSlot,
+    timeSlot: row.timeSlot,
+    slotLabel: slotLabel(row.timeSlot),
     value: row.value,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   };
 }
 
-async function countReadingsOnDate(userId, date, excludeId = null) {
-  const params = [userId, date];
-  let sql = `
-    SELECT COUNT(*)::int AS count
-    FROM readings
-    WHERE user_id = $1 AND reading_date = $2
-  `;
-
-  if (excludeId) {
-    params.push(excludeId);
-    sql += ' AND id <> $3';
-  }
-
-  const result = await query(sql, params);
-  return result.rows[0].count;
+function isUuid(value) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    String(value || '')
+  );
 }
 
-async function findSlotOnDate(userId, date, slot, excludeId = null) {
-  const params = [userId, date, slot];
-  let sql = `
-    SELECT id
-    FROM readings
-    WHERE user_id = $1 AND reading_date = $2 AND slot = $3
-  `;
-
-  if (excludeId) {
-    params.push(excludeId);
-    sql += ' AND id <> $4';
-  }
-
-  const result = await query(sql, params);
-  return result.rows[0] || null;
+function duplicateSlotError(slot) {
+  return new AppError(`You already have an ${slotLabel(slot)} reading for this date.`);
 }
 
-async function assertDayRules({ userId, date, slot, excludeId = null }) {
-  const count = await countReadingsOnDate(userId, date, excludeId);
+async function assertDayRules(tx, { userId, date, slot, excludeId = null }) {
+  const readingDate = toDateOnly(date);
+
+  const count = await tx.reading.count({
+    where: {
+      userId,
+      readingDate,
+      ...(excludeId ? { NOT: { id: excludeId } } : {}),
+    },
+  });
+
   if (count >= 4) {
     throw new AppError('You can add only 4 readings per day.');
   }
 
-  const existingSlot = await findSlotOnDate(userId, date, slot, excludeId);
+  const existingSlot = await tx.reading.findFirst({
+    where: {
+      userId,
+      readingDate,
+      timeSlot: slot,
+      ...(excludeId ? { NOT: { id: excludeId } } : {}),
+    },
+    select: { id: true },
+  });
+
   if (existingSlot) {
-    throw new AppError(`You already have an ${slotLabel(slot)} reading for this date.`);
+    throw duplicateSlotError(slot);
   }
 }
 
 async function listReadings(userId, { page = 1, limit = 20, date } = {}) {
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
-  const offset = (safePage - 1) * safeLimit;
+  const skip = (safePage - 1) * safeLimit;
 
-  const filters = ['user_id = $1'];
-  const params = [userId];
+  const where = {
+    userId,
+    ...(date ? { readingDate: toDateOnly(date) } : {}),
+  };
 
-  if (date) {
-    params.push(date);
-    filters.push(`reading_date = $${params.length}`);
-  }
+  const [total, rows] = await Promise.all([
+    prisma.reading.count({ where }),
+    prisma.reading.findMany({
+      where,
+      orderBy: [{ readingDate: 'desc' }, { timeSlot: 'asc' }],
+      skip,
+      take: safeLimit,
+    }),
+  ]);
 
-  const where = filters.join(' AND ');
-
-  const countResult = await query(
-    `SELECT COUNT(*)::int AS total FROM readings WHERE ${where}`,
-    params
-  );
-
-  params.push(safeLimit, offset);
-  const listResult = await query(
-    `
-      SELECT id, reading_date::text AS reading_date, slot, value, created_at, updated_at
-      FROM readings
-      WHERE ${where}
-      ORDER BY reading_date DESC,
-        CASE slot
-          WHEN 'morning_fasting' THEN 1
-          WHEN 'after_breakfast' THEN 2
-          WHEN 'after_lunch' THEN 3
-          WHEN 'after_dinner' THEN 4
-        END ASC
-      LIMIT $${params.length - 1} OFFSET $${params.length}
-    `,
-    params
-  );
-
-  const total = countResult.rows[0].total;
+  const data = rows
+    .map(mapReading)
+    .sort((a, b) => {
+      if (a.date !== b.date) {
+        return a.date < b.date ? 1 : -1;
+      }
+      return (SLOT_ORDER[a.slot] || 99) - (SLOT_ORDER[b.slot] || 99);
+    });
 
   return {
-    data: listResult.rows.map(mapReading),
+    data,
     pagination: {
       page: safePage,
       limit: safeLimit,
@@ -112,100 +98,133 @@ async function listReadings(userId, { page = 1, limit = 20, date } = {}) {
 }
 
 async function getReading(userId, id) {
-  const result = await query(
-    `
-      SELECT id, reading_date::text AS reading_date, slot, value, created_at, updated_at
-      FROM readings
-      WHERE id = $1 AND user_id = $2
-    `,
-    [id, userId]
-  );
-
-  if (!result.rows[0]) {
+  if (!isUuid(id)) {
     throw new AppError('Reading not found.', 404);
   }
 
-  return mapReading(result.rows[0]);
+  const reading = await prisma.reading.findFirst({
+    where: { id, userId },
+  });
+
+  if (!reading) {
+    throw new AppError('Reading not found.', 404);
+  }
+
+  return mapReading(reading);
 }
 
 async function createReading(userId, input) {
-  await assertDayRules({ userId, date: input.date, slot: input.slot });
-
   try {
-    const result = await query(
-      `
-        INSERT INTO readings (user_id, reading_date, slot, value)
-        VALUES ($1, $2, $3, $4)
-        RETURNING id, reading_date::text AS reading_date, slot, value, created_at, updated_at
-      `,
-      [userId, input.date, input.slot, input.value]
-    );
-    return mapReading(result.rows[0]);
+    const reading = await prisma.$transaction(async (tx) => {
+      // Serialize writes per user so the 4-per-day check is concurrency-safe.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+      await assertDayRules(tx, {
+        userId,
+        date: input.date,
+        slot: input.slot,
+      });
+
+      return tx.reading.create({
+        data: {
+          userId,
+          readingDate: toDateOnly(input.date),
+          timeSlot: input.slot,
+          value: input.value,
+        },
+      });
+    });
+
+    return mapReading(reading);
   } catch (error) {
-    if (error.code === '23505') {
-      throw new AppError(`You already have an ${slotLabel(input.slot)} reading for this date.`);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw duplicateSlotError(input.slot);
     }
     throw error;
   }
 }
 
 async function updateReading(userId, id, input) {
-  await getReading(userId, id);
-  await assertDayRules({
-    userId,
-    date: input.date,
-    slot: input.slot,
-    excludeId: id,
-  });
+  if (!isUuid(id)) {
+    throw new AppError('Reading not found.', 404);
+  }
 
   try {
-    const result = await query(
-      `
-        UPDATE readings
-        SET reading_date = $1, slot = $2, value = $3, updated_at = NOW()
-        WHERE id = $4 AND user_id = $5
-        RETURNING id, reading_date::text AS reading_date, slot, value, created_at, updated_at
-      `,
-      [input.date, input.slot, input.value, id, userId]
-    );
-    return mapReading(result.rows[0]);
+    const reading = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+
+      const existing = await tx.reading.findFirst({
+        where: { id, userId },
+      });
+      if (!existing) {
+        throw new AppError('Reading not found.', 404);
+      }
+
+      await assertDayRules(tx, {
+        userId,
+        date: input.date,
+        slot: input.slot,
+        excludeId: id,
+      });
+
+      return tx.reading.update({
+        where: { id },
+        data: {
+          readingDate: toDateOnly(input.date),
+          timeSlot: input.slot,
+          value: input.value,
+        },
+      });
+    });
+
+    return mapReading(reading);
   } catch (error) {
-    if (error.code === '23505') {
-      throw new AppError(`You already have an ${slotLabel(input.slot)} reading for this date.`);
+    if (error instanceof AppError) {
+      throw error;
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw duplicateSlotError(input.slot);
     }
     throw error;
   }
 }
 
 async function deleteReading(userId, id) {
-  const result = await query(
-    'DELETE FROM readings WHERE id = $1 AND user_id = $2 RETURNING id',
-    [id, userId]
-  );
+  if (!isUuid(id)) {
+    throw new AppError('Reading not found.', 404);
+  }
 
-  if (!result.rows[0]) {
+  const result = await prisma.reading.deleteMany({
+    where: { id, userId },
+  });
+
+  if (result.count === 0) {
     throw new AppError('Reading not found.', 404);
   }
 }
 
 async function readingsInRange(userId, from, to) {
-  const result = await query(
-    `
-      SELECT id, reading_date::text AS reading_date, slot, value, created_at, updated_at
-      FROM readings
-      WHERE user_id = $1 AND reading_date BETWEEN $2 AND $3
-      ORDER BY reading_date ASC,
-        CASE slot
-          WHEN 'morning_fasting' THEN 1
-          WHEN 'after_breakfast' THEN 2
-          WHEN 'after_lunch' THEN 3
-          WHEN 'after_dinner' THEN 4
-        END ASC
-    `,
-    [userId, from, to]
-  );
+  const rows = await prisma.reading.findMany({
+    where: {
+      userId,
+      readingDate: {
+        gte: toDateOnly(from),
+        lte: toDateOnly(to),
+      },
+    },
+    orderBy: [{ readingDate: 'asc' }, { timeSlot: 'asc' }],
+  });
 
-  return result.rows.map(mapReading);
+  return rows
+    .map(mapReading)
+    .sort((a, b) => {
+      if (a.date !== b.date) {
+        return a.date < b.date ? -1 : 1;
+      }
+      return (SLOT_ORDER[a.slot] || 99) - (SLOT_ORDER[b.slot] || 99);
+    });
 }
 
 module.exports = {
@@ -215,4 +234,5 @@ module.exports = {
   updateReading,
   deleteReading,
   readingsInRange,
+  mapReading,
 };

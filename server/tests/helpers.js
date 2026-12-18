@@ -1,17 +1,24 @@
 const request = require('supertest');
+const { PrismaClient } = require('@prisma/client');
 const createApp = require('../src/app');
-const migrate = require('../src/migrate');
-const { pool, query } = require('../src/db');
+const config = require('../src/config');
 
 const app = createApp();
 
+const prisma = new PrismaClient({
+  datasources: {
+    db: {
+      url: config.databaseUrl,
+    },
+  },
+});
+
 async function resetDatabase() {
-  await migrate();
-  await query('TRUNCATE readings, users RESTART IDENTITY CASCADE');
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE readings, users RESTART IDENTITY CASCADE');
 }
 
 async function closeDatabase() {
-  await pool.end();
+  await prisma.$disconnect();
 }
 
 async function registerUser(overrides = {}) {
@@ -33,6 +40,7 @@ function authHeader(token) {
 module.exports = {
   app,
   request,
+  prisma,
   resetDatabase,
   closeDatabase,
   registerUser,

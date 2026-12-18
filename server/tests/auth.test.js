@@ -1,5 +1,4 @@
-const { app, request, resetDatabase, registerUser, authHeader } = require('./helpers');
-const { query } = require('../src/db');
+const { app, request, resetDatabase, registerUser, authHeader, prisma } = require('./helpers');
 
 beforeAll(async () => {
   await resetDatabase();
@@ -15,15 +14,17 @@ describe('POST /api/auth/register', () => {
 
     expect(response.status).toBe(201);
     expect(response.body.token).toBeTruthy();
-    expect(response.body.user).toEqual({
-      id: 1,
-      name: payload.name,
-      email: payload.email,
-    });
+    expect(response.body.user.name).toBe(payload.name);
+    expect(response.body.user.email).toBe(payload.email);
+    expect(response.body.user.role).toBe('PATIENT');
+    expect(response.body.user.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    );
 
-    const stored = await query('SELECT password_hash FROM users WHERE email = $1', [payload.email]);
-    expect(stored.rows[0].password_hash).not.toBe(payload.password);
-    expect(stored.rows[0].password_hash.startsWith('$2')).toBe(true);
+    const stored = await prisma.user.findUnique({ where: { email: payload.email } });
+    expect(stored.password).not.toBe(payload.password);
+    expect(stored.password.startsWith('$2')).toBe(true);
+    expect(stored.role).toBe('PATIENT');
   });
 
   test('rejects a duplicate email', async () => {
@@ -70,5 +71,6 @@ describe('GET /api/auth/me', () => {
 
     expect(me.status).toBe(200);
     expect(me.body.user.email).toBe('asha@example.com');
+    expect(me.body.user.role).toBe('PATIENT');
   });
 });
