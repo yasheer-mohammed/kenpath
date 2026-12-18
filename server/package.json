@@ -12,7 +12,8 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "db:push": "prisma db push",
     "seed": "node prisma/seed.js",
-    "test": "NODE_ENV=test jest --runInBand --forceExit"
+    "test": "NODE_ENV=test jest --runInBand --forceExit",
+    "vercel-build": "prisma generate && prisma migrate deploy"
   },
   "prisma": {
     "seed": "node prisma/seed.js"
@@ -26,11 +27,11 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "jsonwebtoken": "^9.0.2"
+    "jsonwebtoken": "^9.0.2",
+    "prisma": "^6.19.0"
   },
   "devDependencies": {
     "jest": "^29.7.0",
-    "prisma": "^6.19.0",
     "supertest": "^7.0.0"
   }
 }

@@ -13,8 +13,7 @@ const prisma =
     },
   });
 
-if (config.nodeEnv !== 'production') {
-  globalForPrisma.prisma = prisma;
-}
+// Reuse the client across warm serverless invocations (Vercel).
+globalForPrisma.prisma = prisma;
 
 module.exports = prisma;
